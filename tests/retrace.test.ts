@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
-import { archiveRow, DAY, defaults, listenRow, playlistLinks, readFilters, type Play, type Requester } from '../shared/history'
+import { archiveRow, DAY, defaults, listenRow, playlistLinks, readFilters, SPOTIFY_PLAYLIST_LIMIT, type Play, type Requester } from '../shared/history'
 import { localDate, localEraRange, since } from '../src/dates'
 import { seal } from '../worker/auth'
 import { syncPage } from '../worker/feed'
@@ -68,6 +68,20 @@ test('queries lifetime, era, exact artist, cap and qualifying duration independe
   const date = new Date(play('d', 415)[1] * 1000).toISOString().slice(0, 10)
   expect(await playlist(db, { ...defaults('era'), from: date, to: date }, now)).toEqual([{ id: track('d'), title: 'Track d', artist: 'South', album: 'Night', plays: 1, last: play('d', 20)[1] }])
   expect((await artists(db, 'NORTH')).map((r) => r.name)).toEqual(['North', 'North Star'])
+})
+
+test('ranks drafts larger than a free Soundiiz transfer up to the Spotify limit', async () => {
+  const db = memory()
+  const plays = Array.from({ length: 401 }, (_, index): Play => {
+    const id = index.toString().padStart(22, '0')
+    return [id, now - DAY, `Track ${id}`, 'North', 'Night', 90000]
+  })
+  await add(db, 'large-draft', plays)
+  const filters = { ...defaults('deep-cuts'), quiet: 0, limit: SPOTIFY_PLAYLIST_LIMIT, perArtist: 401 }
+  const validated = readFilters(filters)
+  expect(validated).toBeDefined()
+  expect((await playlist(db, validated!, now)).map((row) => row.id)).toEqual(plays.map(([id]) => id))
+  expect(readFilters({ ...filters, limit: SPOTIFY_PLAYLIST_LIMIT + 1 })).toBeUndefined()
 })
 
 test('matches stored artist keys without reprocessing Unicode names', async () => {

@@ -1,5 +1,7 @@
 export const DAY = 86_400
 export const BATCH_SIZE = 64
+export const SPOTIFY_PLAYLIST_LIMIT = 10_000
+export const SOUNDIIZ_TRANSFER_SIZE = 200
 export const TRACK_ID = /^[A-Za-z0-9]{22}$/
 export const ARCHIVE_AUDIO = /^(?:Streaming_History_Audio(?:_.*)?|endsong(?:_\d+)?)\.json$/i
 
@@ -121,7 +123,8 @@ export function readFilters(value: unknown): Filters | undefined {
   const input = object(value)
   if (!input || !['forgotten', 'deep-cuts', 'era'].includes(input.mode as string)) return
   const { mode, artist, album, from, to, quiet, min, max, perArtist, limit } = input
-  if (!int(quiet, 0, 3650) || !int(min, 1, 100_000) || (max !== null && !int(max, min, 100_000)) || (perArtist !== null && !int(perArtist, 1, 200)) || !int(limit, 1, 200)) return
+  if (!int(quiet, 0, 3650) || !int(min, 1, 100_000) || (max !== null && !int(max, min, 100_000))) return
+  if (!int(limit, 1, SPOTIFY_PLAYLIST_LIMIT) || (perArtist !== null && !int(perArtist, 1, SPOTIFY_PLAYLIST_LIMIT))) return
   if (typeof artist !== 'string' || artist.length > 6_000 || typeof album !== 'string' || album.length > 300 || typeof from !== 'string' || typeof to !== 'string') return
   if ((from && dateStart(from) === undefined) || (to && dateStart(to) === undefined) || (from && to && from > to)) return
   if (mode === 'era' && (!from || !to)) return
