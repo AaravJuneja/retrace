@@ -200,7 +200,7 @@ test('ranks stats from deduplicated plays and reports only known listening time'
   expect(albums).toMatchObject({ plays: 3, songs: 3, ms: 180000 })
   expect(albums.entries.map(({ name, artist, plays }) => [name, artist, plays])).toEqual([['Night', 'North', 2], ['Night', 'South', 1]])
   expect((await listeningStats(db, 'artists', recent[1], now)).entries.map(({ name, plays }) => [name, plays])).toEqual([['North', 2], ['South', 1]])
-  expect(await listeningStats(db, 'albums', now + 1, now + 1)).toEqual({ plays: 0, songs: 0, ms: null, entries: [] })
+  expect(await listeningStats(db, 'albums', now + 1, now + 1)).toEqual({ plays: 0, songs: 0, ms: null, entries: [], hasMore: false })
 
   const app = createApp(() => db)
   const value = await seal(env.SESSION_SECRET, { kind: 'session', owner: env.DISCORD_OWNER_ID, exp: Math.floor(Date.now() / 1000) + 600 })
@@ -210,6 +210,27 @@ test('ranks stats from deduplicated plays and reports only known listening time'
   expect(await (await query({ kind: 'albums', since: recent[1] })).json()).toEqual(albums)
   expect((await query({ kind: 'genres', since: null })).status).toBe(400)
   expect((await query({ kind: 'songs', since: -1 })).status).toBe(400)
+  expect((await query({ kind: 'songs', since: null, limit: 0 })).status).toBe(400)
+})
+
+test('expands stats rankings in order without changing the full-period totals', async () => {
+  const db = memory()
+  const plays = Array.from({ length: 125 }, (_, index): Play => {
+    const id = index.toString().padStart(22, '0')
+    return [id, now, `Track ${id}`, 'North', 'Night', 90000]
+  })
+  await add(db, 'stats-limit', plays)
+
+  const first = await listeningStats(db, 'songs', null, now)
+  const more = await listeningStats(db, 'songs', null, now, 100)
+  const all = await listeningStats(db, 'songs', null, now, null)
+  expect(first).toMatchObject({ plays: 125, songs: 125, ms: 125 * 90000, hasMore: true })
+  expect(more.hasMore).toBe(true)
+  expect(all.hasMore).toBe(false)
+  const ids = plays.map(([id]) => id)
+  expect(first.entries.map(({ id }) => id)).toEqual(ids.slice(0, 50))
+  expect(more.entries.map(({ id }) => id)).toEqual(ids.slice(0, 100))
+  expect(all.entries.map(({ id }) => id)).toEqual(ids)
 })
 
 test('session gates every application API, including expired sessions and cross-origin writes', async () => {

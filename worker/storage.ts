@@ -1,6 +1,6 @@
 import { createClient } from '@tursodatabase/serverless/compat'
 import { DAY, key, utcEraRange, type Artist, type Filters, type Manifest, type Play, type Status, type Summary, type Track } from '../shared/history'
-import { STATS_LIMIT, type ListeningStats, type StatsKind } from '../shared/stats'
+import { STATS_PAGE_SIZE, type ListeningStats, type StatsKind } from '../shared/stats'
 
 export type Member = string | number | null
 export type Statement = { sql: string; args?: Member[] }
@@ -159,7 +159,7 @@ const statsRankings: Record<StatsKind, string> = {
            WHERE t.album_key != '' GROUP BY t.artist_key, t.album_key`,
 }
 
-export async function listeningStats(db: Storage, kind: StatsKind, since: number | null, now: number): Promise<ListeningStats> {
+export async function listeningStats(db: Storage, kind: StatsKind, since: number | null, now: number, limit: number | null = STATS_PAGE_SIZE): Promise<ListeningStats> {
   const rows = await db.read({
     sql: `WITH track_counts AS (
             SELECT p.track_id, COUNT(*) AS plays, SUM(p.ms) AS ms FROM effective_plays p
@@ -170,12 +170,13 @@ export async function listeningStats(db: Storage, kind: StatsKind, since: number
           SELECT totals.songs, totals.plays AS total_plays, totals.ms AS total_ms, top.*
           FROM totals LEFT JOIN top ON TRUE
           ORDER BY top.plays DESC, top.ms DESC, top.name, top.artist, top.id`,
-    args: [since ?? 0, now, STATS_LIMIT],
+    args: [since ?? 0, now, limit === null ? -1 : limit + 1],
   })
   const [total] = rows
   return {
     plays: Number(total.total_plays), songs: Number(total.songs), ms: total.total_ms == null ? null : Number(total.total_ms),
-    entries: rows.filter((row) => row.name != null).map((row) => ({
+    hasMore: limit !== null && rows.length > limit,
+    entries: rows.slice(0, limit ?? undefined).filter((row) => row.name != null).map((row) => ({
       id: row.id == null ? null : String(row.id), name: String(row.name), artist: String(row.artist),
       plays: Number(row.plays), ms: row.ms == null ? null : Number(row.ms),
     })),

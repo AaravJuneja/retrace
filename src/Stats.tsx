@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { spotifyUrl } from '../shared/history'
-import { STATS_KINDS, STATS_LIMIT, STATS_PERIODS, type StatsKind, type StatsPeriod } from '../shared/stats'
+import { STATS_KINDS, STATS_PAGE_SIZE, STATS_PERIODS, type StatsKind, type StatsPeriod } from '../shared/stats'
 import { errorText, readStats } from './api'
 
 const periods: Record<StatsPeriod, string> = { week: 'Past week', month: 'Past month', 'six-months': 'Past 6 months', year: 'Past year', 'all-time': 'All time' }
@@ -19,12 +19,18 @@ function recordedTime(ms: number | null) {
 export function Stats() {
   const [period, setPeriod] = useState<StatsPeriod>('all-time')
   const [kind, setKind] = useState<StatsKind>('songs')
-  const { data, isPending, isError, error, refetch } = useQuery({ queryKey: ['stats', period, kind], queryFn: () => readStats(period, kind) })
+  const [limit, setLimit] = useState<number | null>(STATS_PAGE_SIZE)
+  const { data, isPending, isPlaceholderData, isError, error, refetch } = useQuery({
+    queryKey: ['stats', period, kind, limit],
+    queryFn: () => readStats(period, kind, limit),
+    placeholderData: (previous, query) => query?.queryKey[1] === period && query.queryKey[2] === kind ? previous : undefined,
+  })
+  const topPlays = data?.entries[0]?.plays ?? 1
 
   return <main className="wrap main stats">
     <h1>Listening stats</h1>
     <div className="modes stats-periods" role="group" aria-label="Time range">
-      {STATS_PERIODS.map((id) => <button key={id} aria-pressed={id === period} onClick={() => setPeriod(id)}>{periods[id]}</button>)}
+      {STATS_PERIODS.map((id) => <button key={id} aria-pressed={id === period} onClick={() => { if (id !== period) { setPeriod(id); setLimit(STATS_PAGE_SIZE) } }}>{periods[id]}</button>)}
     </div>
     <dl className="stats-summary" aria-label={`${periods[period]} totals`} aria-busy={isPending}>
       <div><dt>Plays</dt><dd>{data?.plays.toLocaleString() ?? '…'}</dd></div>
@@ -33,21 +39,26 @@ export function Stats() {
     </dl>
     <section className="stats-rankings" aria-label="Listening rankings">
       <div className="modes" role="group" aria-label="Ranking">
-        {STATS_KINDS.map((id) => <button key={id} aria-pressed={id === kind} onClick={() => setKind(id)}>{kinds[id]}</button>)}
+        {STATS_KINDS.map((id) => <button key={id} aria-pressed={id === kind} onClick={() => { if (id !== kind) { setKind(id); setLimit(STATS_PAGE_SIZE) } }}>{kinds[id]}</button>)}
       </div>
-      <p className="rule">Top {STATS_LIMIT} by play count. ListenBrainz adds plays without listening time. The saved history has no genre data.</p>
       {isPending && <p role="status">Loading listening stats…</p>}
       {isError && <p role="alert" className="notice">{errorText(error)} <button onClick={() => void refetch()}>Retry</button></p>}
       {data && (data.entries.length ? <table>
-        <caption className="sr-only">{kinds[kind]} for {periods[period].toLowerCase()}, up to {STATS_LIMIT} results</caption>
+        <caption className="sr-only">{kinds[kind]} for {periods[period].toLowerCase()}, ranked by play count</caption>
         <thead><tr><th scope="col" className="index">#</th><th scope="col">{names[kind]}</th><th scope="col">Plays</th><th scope="col">Recorded time</th></tr></thead>
         <tbody>{data.entries.map((entry, index) => <tr key={entry.id ?? JSON.stringify([entry.name, entry.artist])}>
           <td className="index">{index + 1}</td>
           <td>{entry.id ? <a className="track" href={spotifyUrl(entry.id)} target="_blank" rel="noreferrer">{entry.name || 'Untitled track'}</a> : <strong>{entry.name}</strong>}
             {entry.artist && <span className="track-meta">{entry.artist}</span>}</td>
-          <td>{entry.plays.toLocaleString()}</td><td>{recordedTime(entry.ms)}</td>
+          <td>{entry.plays.toLocaleString()}<span className="play-bar" aria-hidden="true"><span style={{ width: `${100 * entry.plays / topPlays}%` }} /></span></td>
+          <td>{recordedTime(entry.ms)}</td>
         </tr>)}</tbody>
       </table> : <p className="notice">{data.plays ? 'No names were recorded for this ranking.' : 'No qualifying plays recorded for this period.'}</p>)}
+      {data?.hasMore && <div className="row stats-more">
+        <button disabled={isPlaceholderData} onClick={() => setLimit(data.entries.length + STATS_PAGE_SIZE)}>Load {STATS_PAGE_SIZE} more</button>
+        <button disabled={isPlaceholderData} onClick={() => setLimit(null)}>Load all</button>
+        {isPlaceholderData && <span role="status">Loading more…</span>}
+      </div>}
     </section>
   </main>
 }

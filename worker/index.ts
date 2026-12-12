@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { BATCH_SIZE, DAY, int, object, parsePlay, readEraRange, readFilters, text, type Play, type Requester } from '../shared/history'
-import { STATS_KINDS } from '../shared/stats'
+import { STATS_KINDS, STATS_PAGE_SIZE } from '../shared/stats'
 import { authConfig, discordCallback, discordLogin, signedIn, signOut, type Env } from './auth'
 import { syncPage } from './feed'
 import { appendImport, artists, beginImport, listeningStats, playlist, remoteStorage, status, type Storage } from './storage'
@@ -53,9 +53,10 @@ export function createApp(database = connect, discordFetch: Requester = fetch) {
     const input = object(await c.req.json().catch(() => null))
     const kind = STATS_KINDS.find((kind) => kind === input?.kind)
     const since = input?.since
+    const limit = input?.limit === undefined ? STATS_PAGE_SIZE : input.limit
     const stamp = now()
-    if (!kind || (since !== null && !int(since, 0, stamp))) return c.json({ error: 'Choose a valid ranking and time range.' }, 400)
-    return c.json(await listeningStats(database(c.env), kind, since, stamp))
+    if (!kind || (since !== null && !int(since, 0, stamp)) || (limit !== null && !int(limit, 1, Number.MAX_SAFE_INTEGER - 1))) return c.json({ error: 'Choose a valid ranking and time range.' }, 400)
+    return c.json(await listeningStats(database(c.env), kind, since, stamp, limit))
   })
   app.post('/api/import/start', async (c) => {
     const input = object(await c.req.json().catch(() => null))

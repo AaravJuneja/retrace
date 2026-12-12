@@ -8,7 +8,7 @@ bun test
 bun run dev
 ```
 
-Copy `.dev.vars.example` to `.dev.vars` and set the values below. Register the local callback URL in Discord.
+Copy `.dev.vars.example` to `.dev.vars` and set the values below. Register `http://localhost:5173/api/auth/discord/callback` in Discord.
 
 ## Set up the hosted app
 
@@ -36,13 +36,19 @@ Copy `.dev.vars.example` to `.dev.vars` and set the values below. Register the l
    | `TURSO_AUTH_TOKEN` | Database token from `turso db tokens create retrace` |
    | `LISTENBRAINZ_USER` | Optional. Your public ListenBrainz username |
 
-Run `bun run fixture` to create a sample ZIP for testing the import and playlist export.
+Run `bun run fixture` to create a sample ZIP for testing the import, rankings, and playlist export.
 
 ## Import and sync
 
 - Import the **Extended Streaming History** ZIP or its audio JSON files under **Archive**. Mark it complete if you selected the whole export. Interrupted imports resume when you reselect the same files.
 - To collect new plays, open [Connect services](https://listenbrainz.org/settings/music-services/details/), choose Spotify → **Record listening history**, and set `LISTENBRAINZ_USER`. Retrace catches up when opened and pulls one page every three hours. Reconnect Spotify to ListenBrainz every six months.
-- Archive plays count at 30 seconds or more; the live feed does not provide played duration. Older archive credits usually name only the album artist, so exact artist filtering can miss guest appearances.
-- Displayed dates and era filters use your browser’s time zone. Retrace sends only the selected time bounds for an era query and does not save your time zone.
+- If Turso archives the database after inactivity, run `turso group unarchive <group-name>`.
+
+## Rankings and playlists
+
+- **Stats** defaults to **All time**. Switch between **Top songs**, **Top artists**, and **Top albums**, or change the range to the past week, month, six months, or year. Each ranking starts with 50 entries. Use **Load 50 more** or **Load all** to expand it. Totals cover the full selected period.
+- Archive plays count at 30 seconds or more. ListenBrainz plays count too, but its feed does not provide played duration. **Recorded time** sums only known durations from qualifying plays.
+- Stats uses the recorded primary artist and groups albums by album and artist name because the archive has no release IDs. Exact artist filtering in **Rediscover** uses additional credits where available, but can miss guest appearances in older plays.
+- Displayed dates, era filters, and the start of each recent Stats period use your browser’s time zone. Retrace sends timestamp bounds without saving your time zone.
+- In **Rediscover**, **All time** includes tracks with at least one qualifying play and no quiet period. It ranks them by total plays and starts with the maximum playlist length.
 - Drafts can contain up to [10,000 tracks](https://community.spotify.com/forum/en/kb/articles/792-is-there-a-save-limit-on-spotify). Retrace splits drafts into parts of up to [200 tracks per free Soundiiz transfer](https://support.soundiiz.com/hc/en-us/articles/360017513680). Download or copy each part in order. In [Soundiiz](https://soundiiz.com/webapp/playlists), choose **Import Playlist → From File** for the TXT or **From Plain Text** to paste links. Review the tracks and create a new Spotify playlist for each part. To combine them, use **Add to other playlist** in Spotify.
-- If Turso archives the database after inactivity, run `turso group unarchive`.
