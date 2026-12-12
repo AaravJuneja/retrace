@@ -12,6 +12,8 @@ Find the music you used to play and see what you listen to most. Retrace uses yo
 - **[Stats](https://retrace.squeakyfiddlepro.me/stats):** Rank songs, artists, and albums by play count for the past week, month, six months, year, or all time. See totals for plays, unique songs, and recorded listening time. Start with 50 results and load more or all.
 - **Archive:** Import Spotify’s **Extended Streaming History** to start with your oldest plays. The ZIP stays on your device; only normalized music plays go to your private database. Connect ListenBrainz to keep collecting new plays. Listening history on ListenBrainz is public.
 
+**Live sync:** [Reconnect Spotify in ListenBrainz](https://listenbrainz.org/settings/music-services/details/) **every six months**. If the connection expires, new plays may be missing from your history.
+
 ## Development
 
 ```sh

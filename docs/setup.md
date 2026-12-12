@@ -41,8 +41,10 @@ Run `bun run fixture` to create a sample ZIP for testing the import, rankings, a
 ## Import and sync
 
 - Import the **Extended Streaming History** ZIP or its audio JSON files under **Archive**. Mark it complete if you selected the whole export. Interrupted imports resume when you reselect the same files.
-- To collect new plays, open [Connect services](https://listenbrainz.org/settings/music-services/details/), choose Spotify → **Record listening history**, and set `LISTENBRAINZ_USER`. Retrace catches up when opened and pulls one page every three hours. Reconnect Spotify to ListenBrainz every six months.
+- To collect new plays, open [Connect services](https://listenbrainz.org/settings/music-services/details/), choose Spotify → **Record listening history**, and set `LISTENBRAINZ_USER`. Retrace catches up when opened and pulls one page every three hours.
 - If Turso archives the database after inactivity, run `turso group unarchive <group-name>`.
+
+**Reconnect Spotify every six months.** [Spotify authorization expires](https://blog.metabrainz.org/2026/07/19/spotify-users-will-need-to-reconnect-every-6-months-to-listenbrainz/). When ListenBrainz emails you a reminder, disconnect and reconnect Spotify in [Music services settings](https://listenbrainz.org/settings/music-services/details/) before the connection expires to avoid gaps. **Sync now** in Retrace pulls plays from ListenBrainz but cannot renew the Spotify connection.
 
 ## Rankings and playlists
 
