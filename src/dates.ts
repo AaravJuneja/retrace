@@ -1,4 +1,5 @@
 import { DAY, dateStart, utcEraRange, type EraRange } from '../shared/history'
+import type { StatsPeriod } from '../shared/stats'
 
 const shortDate = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', month: 'short', day: 'numeric', year: 'numeric' })
 const dateTime = new Intl.DateTimeFormat(undefined, { calendar: 'gregory', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })
@@ -18,6 +19,21 @@ export function localEraRange(from: string, to: string): EraRange | undefined {
   const start = Date.parse(`${from}T00:00:00`) / 1000
   const end = Date.parse(`${nextDay}T00:00:00`) / 1000
   if (start < end) return [start, end]
+}
+
+export function statsSince(period: StatsPeriod, now = new Date()): number | null {
+  if (period === 'all-time') return null
+  const start = new Date(now)
+  if (period === 'week') start.setDate(start.getDate() - 7)
+  else {
+    const months = { month: 1, 'six-months': 6, year: 12 }
+    const day = start.getDate()
+    start.setDate(1)
+    start.setMonth(start.getMonth() - months[period])
+    const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
+    start.setDate(Math.min(day, lastDay))
+  }
+  return Math.floor(start.getTime() / 1000)
 }
 
 export function since(seconds: number, now = new Date()) {

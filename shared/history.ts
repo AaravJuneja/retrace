@@ -2,11 +2,12 @@ export const DAY = 86_400
 export const BATCH_SIZE = 64
 export const SPOTIFY_PLAYLIST_LIMIT = 10_000
 export const SOUNDIIZ_TRANSFER_SIZE = 200
+export const MODES = ['forgotten', 'deep-cuts', 'era', 'all-time'] as const
 export const TRACK_ID = /^[A-Za-z0-9]{22}$/
 export const ARCHIVE_AUDIO = /^(?:Streaming_History_Audio(?:_.*)?|endsong(?:_\d+)?)\.json$/i
 
 export type Play = [id: string, time: number, title: string, artist: string, album: string, ms: number | null, credits?: string[]]
-export type Mode = 'forgotten' | 'deep-cuts' | 'era'
+export type Mode = typeof MODES[number]
 export type EraRange = [start: number, end: number]
 export type Filters = {
   mode: Mode
@@ -94,7 +95,14 @@ export function listenRow(value: unknown): Play | undefined {
 }
 
 export function defaults(mode: Mode): Filters {
-  return { mode, artist: '', album: '', from: '', to: '', quiet: mode === 'era' ? 0 : 180, min: mode === 'forgotten' ? 2 : 1, max: mode === 'deep-cuts' ? 2 : null, perArtist: null, limit: 40 }
+  return {
+    mode, artist: '', album: '', from: '', to: '',
+    quiet: mode === 'forgotten' || mode === 'deep-cuts' ? 180 : 0,
+    min: mode === 'forgotten' ? 2 : 1,
+    max: mode === 'deep-cuts' ? 2 : null,
+    perArtist: null,
+    limit: mode === 'all-time' ? SPOTIFY_PLAYLIST_LIMIT : 40,
+  }
 }
 
 export function dateStart(value: string): number | undefined {
@@ -121,15 +129,17 @@ export function readEraRange(from: string, to: string, value: unknown): EraRange
 
 export function readFilters(value: unknown): Filters | undefined {
   const input = object(value)
-  if (!input || !['forgotten', 'deep-cuts', 'era'].includes(input.mode as string)) return
-  const { mode, artist, album, from, to, quiet, min, max, perArtist, limit } = input
+  if (!input) return
+  const mode = MODES.find((mode) => mode === input.mode)
+  if (!mode) return
+  const { artist, album, from, to, quiet, min, max, perArtist, limit } = input
   if (!int(quiet, 0, 3650) || !int(min, 1, 100_000) || (max !== null && !int(max, min, 100_000))) return
   if (!int(limit, 1, SPOTIFY_PLAYLIST_LIMIT) || (perArtist !== null && !int(perArtist, 1, SPOTIFY_PLAYLIST_LIMIT))) return
   if (typeof artist !== 'string' || artist.length > 6_000 || typeof album !== 'string' || album.length > 300 || typeof from !== 'string' || typeof to !== 'string') return
   if ((from && dateStart(from) === undefined) || (to && dateStart(to) === undefined) || (from && to && from > to)) return
   if (mode === 'era' && (!from || !to)) return
   if (mode !== 'era' && (from || to)) return
-  return { mode: mode as Mode, artist, album: key(text(album)), from, to, quiet, min, max, perArtist, limit }
+  return { mode, artist, album: key(text(album)), from, to, quiet, min, max, perArtist, limit }
 }
 
 export function spotifyUrl(id: string): string {

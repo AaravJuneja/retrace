@@ -1,11 +1,18 @@
 import { useDeferredValue, useRef, useState } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { DAY, defaults, playlistLinks, readFilters, SOUNDIIZ_TRANSFER_SIZE, SPOTIFY_PLAYLIST_LIMIT, spotifyUrl, type Artist, type EraRange, type Filters, type Mode, type Status, type Track } from '../shared/history'
+import { DAY, defaults, MODES, playlistLinks, readFilters, SOUNDIIZ_TRANSFER_SIZE, SPOTIFY_PLAYLIST_LIMIT, spotifyUrl, type Artist, type EraRange, type Filters, type Mode, type Status, type Track } from '../shared/history'
 import { errorText, findArtists, readPlaylist, readStatus } from './api'
 import { dateLabel, localDate, localEraRange, since, timeLabel } from './dates'
 
-const modes: Record<Mode, string> = { forgotten: 'Forgotten favorites', 'deep-cuts': 'Deep cuts', era: 'From an era' }
+const modes: Record<Mode, string> = { forgotten: 'Forgotten favorites', 'deep-cuts': 'Deep cuts', era: 'From an era', 'all-time': 'All time' }
+
+function playlistRule({ mode, min, quiet }: Filters): string {
+  if (mode === 'all-time') return 'Rank tracks by total qualifying plays across your history, most played first.'
+  if (mode === 'era') return 'Rank tracks by plays in the selected dates.'
+  if (mode === 'deep-cuts') return `Rarely played tracks${quiet ? ` with no qualifying plays in the last ${quiet} days` : ''}.`
+  return `At least ${min} qualifying ${min === 1 ? 'play' : 'plays'}${quiet ? `, none in the last ${quiet} days` : ''}.`
+}
 
 function ArtistPicker({ value, change }: { value: Artist | null; change: (artist: Artist | null) => void }) {
   const trigger = useRef<HTMLButtonElement>(null)
@@ -183,8 +190,8 @@ export function Rediscover() {
     {data && !hasPlays && <section className="empty panel"><h2>Start with your listening history</h2><p>Import your Spotify Extended Streaming History to rediscover older plays. {data.feed.enabled ? 'Live sync is on. New plays will appear once ListenBrainz records them.' : 'You can also start collecting new plays while the export is preparing.'}</p><Link className="primary button" to="/archive">Open archive</Link></section>}
     {data && hasPlays && <>
       <div className="builder">
-        <div className="modes" role="group" aria-label="Playlist mode">{Object.entries(modes).map(([id, label]) => <button key={id} aria-pressed={id === mode} onClick={() => select(id as Mode)}>{label}</button>)}</div>
-        <p className="rule">{filters.mode === 'era' ? 'Rank tracks by plays in the selected dates.' : filters.mode === 'deep-cuts' ? `Rarely played tracks${filters.quiet ? ` with no qualifying plays in the last ${filters.quiet} days` : ''}.` : `At least ${filters.min} qualifying ${filters.min === 1 ? 'play' : 'plays'}${filters.quiet ? `, none in the last ${filters.quiet} days` : ''}.`}</p>
+        <div className="modes" role="group" aria-label="Playlist mode">{MODES.map((id) => <button key={id} aria-pressed={id === mode} onClick={() => select(id)}>{modes[id]}</button>)}</div>
+        <p className="rule">{playlistRule(filters)}</p>
         <ArtistPicker value={artist} change={setArtist} />
       </div>
       {mode === 'era' && <Era filters={filters} change={change} status={data} />}

@@ -1,5 +1,6 @@
 import { createClient } from '@tursodatabase/serverless/compat'
 import { DAY, key, utcEraRange, type Artist, type Filters, type Manifest, type Play, type Status, type Summary, type Track } from '../shared/history'
+import { STATS_LIMIT, type ListeningStats, type StatsKind } from '../shared/stats'
 
 export type Member = string | number | null
 export type Statement = { sql: string; args?: Member[] }
@@ -8,6 +9,8 @@ export type Storage = {
   read: (statement: Statement) => Promise<Row[]>
   write: (statements: Statement[]) => Promise<number[]>
 }
+
+const qualifyingPlay = '(p.ms IS NULL OR p.ms >= 30000)'
 
 export function remoteStorage(url: string, token: string): Storage {
   const client = createClient({ url, authToken: token })
@@ -134,7 +137,7 @@ export async function playlist(db: Storage, filters: Filters, now: number, range
               MAX(CASE WHEN ${window} THEN p.time END) AS window_last,
               MAX(p.time) AS last
             FROM selected t JOIN effective_plays p ON p.track_id = t.id
-            WHERE p.ms IS NULL OR p.ms >= 30000
+            WHERE ${qualifyingPlay}
             GROUP BY t.id
           ), matches AS (SELECT * FROM counts WHERE ${conditions}), ranked AS (${selected})
           SELECT id, title, artist, album, hits, last FROM ranked ${cap ? 'WHERE artist_rank <= ?' : ''}
@@ -143,4 +146,38 @@ export async function playlist(db: Storage, filters: Filters, now: number, range
       ...(max !== null ? [max] : []), ...(quiet > 0 ? [now - quiet * DAY] : []), ...(cap ? [cap] : []), limit],
   })
   return rows.map((r) => ({ id: String(r.id), title: String(r.title), artist: String(r.artist), album: String(r.album), plays: Number(r.hits), last: Number(r.last) }))
+}
+
+const statsRankings: Record<StatsKind, string> = {
+  songs: `SELECT t.id, t.title AS name, t.artist, c.plays, c.ms
+          FROM track_counts c JOIN tracks t ON t.id = c.track_id`,
+  artists: `SELECT NULL AS id, MIN(t.artist) AS name, '' AS artist, SUM(c.plays) AS plays, SUM(c.ms) AS ms
+            FROM track_counts c JOIN tracks t ON t.id = c.track_id
+            WHERE t.artist_key != '' GROUP BY t.artist_key`,
+  albums: `SELECT NULL AS id, MIN(t.album) AS name, MIN(t.artist) AS artist, SUM(c.plays) AS plays, SUM(c.ms) AS ms
+           FROM track_counts c JOIN tracks t ON t.id = c.track_id
+           WHERE t.album_key != '' GROUP BY t.artist_key, t.album_key`,
+}
+
+export async function listeningStats(db: Storage, kind: StatsKind, since: number | null, now: number): Promise<ListeningStats> {
+  const rows = await db.read({
+    sql: `WITH track_counts AS (
+            SELECT p.track_id, COUNT(*) AS plays, SUM(p.ms) AS ms FROM effective_plays p
+            WHERE p.time BETWEEN ? AND ? AND ${qualifyingPlay} GROUP BY p.track_id
+          ), totals AS (SELECT COUNT(*) AS songs, COALESCE(SUM(plays), 0) AS plays, SUM(ms) AS ms FROM track_counts),
+          ranking AS (${statsRankings[kind]}),
+          top AS (SELECT * FROM ranking ORDER BY plays DESC, ms DESC, name, artist, id LIMIT ?)
+          SELECT totals.songs, totals.plays AS total_plays, totals.ms AS total_ms, top.*
+          FROM totals LEFT JOIN top ON TRUE
+          ORDER BY top.plays DESC, top.ms DESC, top.name, top.artist, top.id`,
+    args: [since ?? 0, now, STATS_LIMIT],
+  })
+  const [total] = rows
+  return {
+    plays: Number(total.total_plays), songs: Number(total.songs), ms: total.total_ms == null ? null : Number(total.total_ms),
+    entries: rows.filter((row) => row.name != null).map((row) => ({
+      id: row.id == null ? null : String(row.id), name: String(row.name), artist: String(row.artist),
+      plays: Number(row.plays), ms: row.ms == null ? null : Number(row.ms),
+    })),
+  }
 }

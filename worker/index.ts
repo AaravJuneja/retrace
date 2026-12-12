@@ -1,9 +1,10 @@
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { BATCH_SIZE, DAY, int, object, parsePlay, readEraRange, readFilters, text, type Play, type Requester } from '../shared/history'
+import { STATS_KINDS } from '../shared/stats'
 import { authConfig, discordCallback, discordLogin, signedIn, signOut, type Env } from './auth'
 import { syncPage } from './feed'
-import { appendImport, artists, beginImport, playlist, remoteStorage, status, type Storage } from './storage'
+import { appendImport, artists, beginImport, listeningStats, playlist, remoteStorage, status, type Storage } from './storage'
 
 const now = () => Math.floor(Date.now() / 1000)
 const importId = (id: unknown): id is string => typeof id === 'string' && /^[a-f0-9]{64}$/u.test(id)
@@ -47,6 +48,14 @@ export function createApp(database = connect, discordFetch: Requester = fetch) {
     const range = filters?.mode === 'era' ? readEraRange(filters.from, filters.to, input?.range) : undefined
     if (!filters || (filters.mode === 'era' ? !range : input?.range !== undefined)) return c.json({ error: 'Check the date range and playlist limits.' }, 400)
     return c.json(await playlist(database(c.env), filters, now(), range))
+  })
+  app.post('/api/stats', async (c) => {
+    const input = object(await c.req.json().catch(() => null))
+    const kind = STATS_KINDS.find((kind) => kind === input?.kind)
+    const since = input?.since
+    const stamp = now()
+    if (!kind || (since !== null && !int(since, 0, stamp))) return c.json({ error: 'Choose a valid ranking and time range.' }, 400)
+    return c.json(await listeningStats(database(c.env), kind, since, stamp))
   })
   app.post('/api/import/start', async (c) => {
     const input = object(await c.req.json().catch(() => null))

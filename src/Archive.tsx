@@ -79,7 +79,7 @@ export function Archive() {
     } catch (error) { setProblem(`${errorText(error)} The saved batches won’t be repeated when you resume.`) }
     finally {
       setBusy(null)
-      await Promise.all(['status', 'playlist', 'artists'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+      await Promise.all(['status', 'playlist', 'artists', 'stats'].map((name) => client.invalidateQueries({ queryKey: [name] })))
     }
   }
 
@@ -93,7 +93,7 @@ export function Archive() {
     } catch (error) { setProblem(errorText(error)) }
     finally {
       setSyncing(false)
-      await Promise.all(['status', 'playlist', 'artists'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+      await Promise.all(['status', 'playlist', 'artists', 'stats'].map((name) => client.invalidateQueries({ queryKey: [name] })))
     }
   }
 

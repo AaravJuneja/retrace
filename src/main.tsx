@@ -6,6 +6,7 @@ import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/figtree'
 import { Archive } from './Archive'
 import { Rediscover } from './Rediscover'
+import { Stats } from './Stats'
 import { api, errorText, readStatus, session, sync } from './api'
 import './style.css'
 
@@ -29,7 +30,7 @@ function BackgroundSync() {
         for (let page = 0; active && page < 16; page++) if (!(await sync()).pending) break
       } catch {
       } finally {
-        if (active) await Promise.all(['status', 'playlist', 'artists'].map((name) => client.invalidateQueries({ queryKey: [name] })))
+        if (active) await Promise.all(['status', 'playlist', 'artists', 'stats'].map((name) => client.invalidateQueries({ queryKey: [name] })))
       }
     })()
     return () => { active = false }
@@ -59,7 +60,7 @@ function Shell() {
     <header className="top"><div className="wrap top-inner">
       <Brand />
       {identity.data?.signedIn && <>
-        <nav aria-label="Workspace"><Link to="/" search={{}} activeOptions={{ exact: true }}>Rediscover</Link><Link to="/archive">Archive</Link></nav>
+        <nav aria-label="Workspace"><Link to="/" search={{}} activeOptions={{ exact: true }}>Rediscover</Link><Link to="/stats">Stats</Link><Link to="/archive">Archive</Link></nav>
         <button className="logout" onClick={() => logout.mutate()} disabled={logout.isPending}>Sign out</button>
       </>}
     </div></header>
@@ -79,6 +80,7 @@ function Shell() {
 const rootRoute = createRootRoute({ component: Shell, validateSearch: (search): { login?: string } => typeof search.login === 'string' ? { login: search.login } : {} })
 const routeTree = rootRoute.addChildren([
   createRoute({ getParentRoute: () => rootRoute, path: '/', component: Rediscover }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/stats', component: Stats }),
   createRoute({ getParentRoute: () => rootRoute, path: '/archive', component: Archive }),
 ])
 const router = createRouter({ routeTree })

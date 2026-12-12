@@ -1,11 +1,11 @@
 import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 import { archiveRow, DAY, defaults, listenRow, playlistLinks, readFilters, SPOTIFY_PLAYLIST_LIMIT, type Play, type Requester } from '../shared/history'
-import { localDate, localEraRange, since } from '../src/dates'
+import { localDate, localEraRange, since, statsSince } from '../src/dates'
 import { seal } from '../worker/auth'
 import { syncPage } from '../worker/feed'
 import { createApp } from '../worker/index'
-import { appendImport, artists, beginImport, playlist, status, writePlays, type Statement, type Storage } from '../worker/storage'
+import { appendImport, artists, beginImport, listeningStats, playlist, status, writePlays, type Statement, type Storage } from '../worker/storage'
 
 const schema = await Bun.file(new URL('../schema.sql', import.meta.url)).text()
 const now = 1_795_392_000
@@ -84,6 +84,18 @@ test('ranks drafts larger than a free Soundiiz transfer up to the Spotify limit'
   expect(readFilters({ ...filters, limit: SPOTIFY_PLAYLIST_LIMIT + 1 })).toBeUndefined()
 })
 
+test('ranks all-time tracks regardless of when they last qualified', async () => {
+  const db = memory()
+  await add(db, 'all-time', [play('a', 1400), play('a', 500), play('a', 0), play('b', 1200), play('c', 0, 'South'), play('d', 700, 'North', 29999)])
+  await db.write(writePlays([[track('a'), now + 1, 'Track a', 'North', 'Night', null]], 1, { sql: 'SELECT 1' }))
+
+  const filters = readFilters(defaults('all-time'))
+  expect(filters).toMatchObject({ from: '', to: '', quiet: 0, min: 1, max: null, limit: SPOTIFY_PLAYLIST_LIMIT })
+  const results = await playlist(db, filters!, now)
+  expect(results.map(({ id, plays }) => [id, plays])).toEqual([[track('a'), 4], [track('b'), 1], [track('c'), 1]])
+  expect((await playlist(db, { ...filters!, artist: 'north' }, now)).map(({ id }) => id)).toEqual([track('a'), track('b')])
+})
+
 test('matches stored artist keys without reprocessing Unicode names', async () => {
   const db = memory()
   const names = ['¨', 'ﷺ'.repeat(300)]
@@ -107,6 +119,12 @@ test('local dates and era bounds follow daylight saving time and the calendar da
     expect(localEraRange('2024-11-03', '2024-11-03')).toEqual([stamp('2024-11-03T04:00:00Z'), stamp('2024-11-04T05:00:00Z')])
     expect(localEraRange('2024-02-30', '2024-03-01')).toBeUndefined()
     expect(since(stamp('2024-03-10T04:59:00Z'), new Date('2024-03-10T05:01:00Z'))).toBe('1 day ago')
+    const end = new Date('2024-03-31T16:00:00Z')
+    expect(statsSince('week', end)).toBe(stamp('2024-03-24T16:00:00Z'))
+    expect(statsSince('month', end)).toBe(stamp('2024-02-29T17:00:00Z'))
+    expect(statsSince('six-months', end)).toBe(stamp('2023-09-30T16:00:00Z'))
+    expect(statsSince('year', end)).toBe(stamp('2023-03-31T16:00:00Z'))
+    expect(statsSince('all-time', end)).toBeNull()
   } finally {
     if (previous === undefined) delete process.env.TZ
     else process.env.TZ = previous
@@ -167,10 +185,37 @@ test('era queries include local midnight and exclude the next day from the resul
   expect((await query({ ...defaults('forgotten'), range: [start, end] })).status).toBe(400)
 })
 
+test('ranks stats from deduplicated plays and reports only known listening time', async () => {
+  const db = memory()
+  const old = play('a', 180)
+  const recent = play('a', 7)
+  const live: Play = [track('c'), now, 'Track c', 'North', 'Night', null, ['North', 'Guest']]
+  await add(db, 'stats', [old, recent, play('b', 2, 'South'), play('d', 1, 'South', 29999)])
+  await db.write(writePlays([live, [old[0], old[1], old[2], old[3], old[4], null]], 1, { sql: 'SELECT 1' }))
+
+  const songs = await listeningStats(db, 'songs', null, now)
+  expect(songs).toMatchObject({ plays: 4, songs: 3, ms: 270000 })
+  expect(songs.entries.map(({ id, plays, ms }) => [id, plays, ms])).toEqual([[track('a'), 2, 180000], [track('b'), 1, 90000], [track('c'), 1, null]])
+  const albums = await listeningStats(db, 'albums', recent[1], now)
+  expect(albums).toMatchObject({ plays: 3, songs: 3, ms: 180000 })
+  expect(albums.entries.map(({ name, artist, plays }) => [name, artist, plays])).toEqual([['Night', 'North', 2], ['Night', 'South', 1]])
+  expect((await listeningStats(db, 'artists', recent[1], now)).entries.map(({ name, plays }) => [name, plays])).toEqual([['North', 2], ['South', 1]])
+  expect(await listeningStats(db, 'albums', now + 1, now + 1)).toEqual({ plays: 0, songs: 0, ms: null, entries: [] })
+
+  const app = createApp(() => db)
+  const value = await seal(env.SESSION_SECRET, { kind: 'session', owner: env.DISCORD_OWNER_ID, exp: Math.floor(Date.now() / 1000) + 600 })
+  const query = (body: unknown) => app.request(`${origin}/api/stats`, {
+    method: 'POST', headers: { origin, cookie: `__Host-retrace-session=${value}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  }, env)
+  expect(await (await query({ kind: 'albums', since: recent[1] })).json()).toEqual(albums)
+  expect((await query({ kind: 'genres', since: null })).status).toBe(400)
+  expect((await query({ kind: 'songs', since: -1 })).status).toBe(400)
+})
+
 test('session gates every application API, including expired sessions and cross-origin writes', async () => {
   const db = memory()
   const app = createApp(() => db)
-  for (const path of ['/api/status', '/api/artists', '/api/playlist', '/api/import/start', '/api/import/batch', '/api/sync']) {
+  for (const path of ['/api/status', '/api/artists', '/api/playlist', '/api/stats', '/api/import/start', '/api/import/batch', '/api/sync']) {
     const method = path === '/api/status' ? 'GET' : 'POST'
     const response = await app.fetch(new Request(origin + path, { method, headers: { origin } }), env)
     expect(response.status).toBe(401)
