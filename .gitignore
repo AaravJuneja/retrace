@@ -10,3 +10,6 @@ dist/
 *.csv
 Streaming_History_*.json
 endsong*.json
+
+!.env.example
+.cloudflare/

@@ -3,11 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "cf dev",
+    "build": "tsc --noEmit && cf build",
     "test": "bun test",
     "fixture": "bun scripts/fixture.ts",
-    "deploy": "bun run build && wrangler deploy"
+    "deploy": "tsc --noEmit && cf deploy"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
@@ -21,14 +21,14 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.72.2",
+    "@cloudflare/vite-plugin": "2.0.3",
     "@cloudflare/workers-types": "^5.20261210.1",
     "@types/bun": "^1.4.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "cf": "1.1.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2",
-    "wrangler": "^4.173.1"
+    "vite": "^8.4.2"
   }
 }

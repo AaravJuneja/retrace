@@ -12,7 +12,7 @@ Copy `.dev.vars.example` to `.dev.vars` and set the values below. Register `http
 
 ## Set up the hosted app
 
-1. Set `name`, `routes`, and `APP_ORIGIN` in `wrangler.jsonc`. To use a `workers.dev` address, remove `routes` and enable `workers_dev`. Run `bun run deploy`.
+1. Set `name`, `domains`, and `APP_ORIGIN` in `cloudflare.config.ts`. To use a `workers.dev` address, remove `domains` and enable `workersDev`. Run `bun run deploy`.
 2. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application and add `https://YOUR-HOST/api/auth/discord/callback` under **OAuth2 → Redirects**. For the Retrace deployment, use `https://retrace.squeakyfiddlepro.me/api/auth/discord/callback`. Leave **Public Client** off. Enable Developer Mode in Discord, then right-click your own profile and choose **Copy User ID**. No bot or server installation is needed.
 3. Sign in to the [Turso CLI](https://docs.turso.tech/cli/introduction), create a database, and apply the schema:
 
@@ -24,7 +24,7 @@ Copy `.dev.vars.example` to `.dev.vars` and set the values below. Register `http
    turso db tokens create retrace
    ```
 
-4. Set each Worker value with `bunx wrangler secret put NAME`:
+4. Set each Worker value with `bun run cf workers secrets update NAME`:
 
    | Name | Value |
    | --- | --- |
