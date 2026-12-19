@@ -16,6 +16,8 @@ Find the music you used to play and see what you listen to most. Retrace uses yo
 
 ## Development
 
+The Worker uses Hono 5.0.4. The build uses Vite 8.4.5, the Cloudflare Vite plugin 2.2.2, and `cf` 1.3.0 from `bun.lock`.
+
 ```sh
 bun install --frozen-lockfile
 bun test
